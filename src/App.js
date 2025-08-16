@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import "./App.css";
 
 export default function App() {
@@ -7,41 +7,28 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function fetchFromDummyJson() {
-    // https://dummyjson.com/quotes/random -> { id, quote, author }
-    const res = await fetch("https://dummyjson.com/quotes/random");
-    if (!res.ok) throw new Error(`DummyJSON HTTP ${res.status}`);
-    const data = await res.json();
-    const text = data.quote;
-    const by = data.author;
-    if (!text) throw new Error("DummyJSON returned no quote");
-    return { text, by };
-  }
-
-  async function fetchFromTypeFit() {
-    // https://type.fit/api/quotes -> [ { text, author }, ... ]
-    const res = await fetch("https://type.fit/api/quotes");
-    if (!res.ok) throw new Error(`Type.fit HTTP ${res.status}`);
-    const arr = await res.json();
-    if (!Array.isArray(arr) || arr.length === 0)
-      throw new Error("Type.fit returned empty list");
-    const q = arr[Math.floor(Math.random() * arr.length)];
-    return { text: q.text || "", by: q.author || "Unknown" };
-  }
-
-  const fetchQuote = async () => {
+  const fetchQuote = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const { text, by } = await fetchFromDummyJson();
-      setQuote(text);
-      setAuthor(by || "Unknown");
+      // Primary: DummyJSON
+      const res = await fetch("https://dummyjson.com/quotes/random");
+      if (!res.ok) throw new Error(`DummyJSON HTTP ${res.status}`);
+      const data = await res.json(); // { id, quote, author }
+      if (!data.quote) throw new Error("DummyJSON returned no quote");
+      setQuote(data.quote);
+      setAuthor(data.author || "Unknown");
     } catch (e1) {
-      // fallback if primary fails (network/CORS/rate-limit)
       try {
-        const { text, by } = await fetchFromTypeFit();
-        setQuote(text);
-        setAuthor(by);
+        // Fallback: Type.fit
+        const r2 = await fetch("https://type.fit/api/quotes");
+        if (!r2.ok) throw new Error(`Type.fit HTTP ${r2.status}`);
+        const arr = await r2.json(); // [ { text, author }, ... ]
+        if (!Array.isArray(arr) || !arr.length)
+          throw new Error("Type.fit returned empty list");
+        const q = arr[Math.floor(Math.random() * arr.length)] || {};
+        setQuote(q.text || "");
+        setAuthor(q.author || "Unknown");
       } catch (e2) {
         setQuote("");
         setAuthor("");
@@ -50,11 +37,11 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []); // stable reference -> safe to put in effect deps
 
   useEffect(() => {
-    fetchQuote();
-  }, []);
+    fetchQuote(); // runs once on mount
+  }, [fetchQuote]);
 
   return (
     <div className="App">
